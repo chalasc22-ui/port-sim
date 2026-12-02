@@ -174,6 +174,7 @@ def timeline(t, step_s: float | None = None) -> dict:
         "trucks_gate": level((k.times["arrived"], k.times.get("entered", k.times.get("gone"))) for k in trucks),
         "trucks_inside": level((k.times["entered"], k.times.get("gone")) for k in trucks if "entered" in k.times),
         "jobs_waiting": level((j.released, j.times.get("assigned")) for j in fleet.jobs),
+        "jobs_unserved": level((j.released, j.times.get("at_pickup")) for j in fleet.jobs),     # no AGV at the pickup yet: what the learned rule keeps low
         "quay_waiting": level([(a, b) for _, a, b in t.quay_waits] + [(q.waiting_since, end) for q in t.quay.values() if q.waiting_since is not None]),
         "buffered": level(held.get("buffer", [])),
         "exchange": level(held.get("exchange", [])),

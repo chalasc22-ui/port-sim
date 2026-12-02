@@ -4,7 +4,8 @@ Run from the repo root:
 
     python tools/learned_dispatch.py train     # learns the weights: writes sim/dispatch_weights.json and the learning curve
     python tools/learned_dispatch.py test      # the learned rule against the others on the experiment's 30 shifts
-    python tools/learned_dispatch.py report    # docs/learned-dispatch.md and its two figures, from what the first two wrote
+    python tools/learned_dispatch.py report    # docs/learned-dispatch.md and its two figures, from what the first two wrote,
+                                               # and sim/dispatch_stages.json: the rule after each round, for the 3D model
     python tools/learned_dispatch.py report --check     # exit 1 if a written file is out of date (a test runs this)
 
 What is learned. Whenever the fleet can start a job it has a set of choices: every (waiting job, free AGV)
@@ -933,12 +934,16 @@ def write_up(rule: dict, log: dict, results: dict, others: dict) -> str:
         "```",
         f"python tools/learned_dispatch.py train     # {tr['shifts']} training shifts and the development runs: {log['seconds'] / 60:.0f} min with {log['jobs']} at a time where this was made",
         f"python tools/learned_dispatch.py test      # {runs + len(plan)} runs: {results['seconds'] / 60:.0f} min with {results['jobs']} at a time",
-        "python tools/learned_dispatch.py report    # this page and its two figures",
+        "python tools/learned_dispatch.py report    # this page, its two figures, and sim/dispatch_stages.json (the rule after each round)",
         "python sim/run.py --dispatch learned       # the plan's morning under the learned rule",
         "```",
         "",
         "Training and the test are the same from run to run: training twice gives the same weights to the last digit. In the control room (`python tools/control_room.py`) the rule is "
         f"\"{rule_name('learned')}\" under AGV jobs; click an AGV to read why it was sent where it was.",
+        "",
+        "The 3D model also shows the learning. Under What if choose \"The shift under the learned rule\" and open the dashboard's Learning view: it draws the rule after each "
+        "round of its training on the development shifts, and that one shift under the rule before any training, after the first round and as trained. The tour stops there too. "
+        "The rule as it stood after any round can be run from code: `sim.control` takes `\"training_round\"`, and `sim/dispatch_stages.json` has the weights of every round.",
         "",
     ]
     return "\n".join(o)
@@ -1146,15 +1151,36 @@ def test_figure(results: dict) -> str:
                    "Full dots mark intervals clear of zero; the better side of zero is shaded.", body)
 
 
+STAGE_MEASURES = ("agv_wait_for_agv_min", "agv_km", "quay_moves_per_crane_hour", "ship_turnaround_min", "cost_min")
+
+
+def stages_file(rule: dict, log: dict) -> str:
+    """sim/dispatch_stages.json: the rule as it stood after each round of training, so that a run can be made under any of
+    them (sim.control, "training_round") and the 3D model can draw the learning curve. It says nothing the training record
+    does not: the weights are the record's, to its four decimals, and the measures are its development shifts'."""
+    stages = [{"round": c["round"], "shifts": c["episodes"], "share_by_lot": c["epsilon"], "by_lot": c["so_far"]["by_lot"] if c.get("so_far") else 0,
+               "weights": [0.0] * len(rules.FEATURES) if c["weights"] is None else c["weights"], **{m: c[m] for m in STAGE_MEASURES}} for c in log["curve"]]
+    return json.dumps({
+        "made_by": "python tools/learned_dispatch.py report", "from": shown(TRAINING), "made": rule["made"],
+        "about": "The learned dispatch rule as it stood after each round of its training: its weights, and what it then did on the development shifts "
+                 "(means over them). Round 0 is before any training: every weight is zero, so the rule takes the job that has waited longest and the "
+                 "lowest-numbered AGV. The last round is the rule as trained (sim/dispatch_weights.json).",
+        "features": list(rules.FEATURES), "cost_in_words": rule["cost_in_words"],
+        "development": {"seeds": rule["training"]["development_seeds"], "shifts": len(log["curve"][0]["runs"])},
+        "stages": stages,
+        "yardsticks": {name: {m: log["yardsticks"][name][m] for m in STAGE_MEASURES} for name in ("nearest_feasible", "nearest_job")},
+    }, indent=1) + "\n"
+
+
 def documents() -> dict:
-    """The three written files, as they should be: {path: text}."""
+    """The written files, as they should be: {path: text}."""
     rule, log, results = (json.loads(path.read_text(encoding="utf-8")) for path in (rules.WEIGHTS, TRAINING, RESULTS))
     if log["rule"]["weights"] != rule["weights"]:
         raise SystemExit(f"{TRAINING.name} is the curve of other weights than {rules.WEIGHTS.name}: python tools/learned_dispatch.py train")
     if results["weights"] != rule["weights"]:
         raise SystemExit(f"{RESULTS.name} is a test of other weights than {rules.WEIGHTS.name}: python tools/learned_dispatch.py test")
     others = {cost: json.loads(also_tried(cost).read_text(encoding="utf-8")) for cost in COSTS if cost != rule["cost"] and also_tried(cost).exists()}
-    return {REPORT: write_up(rule, log, results, others), CURVE_SVG: curve_figure(log), TEST_SVG: test_figure(results)}
+    return {REPORT: write_up(rule, log, results, others), CURVE_SVG: curve_figure(log), TEST_SVG: test_figure(results), rules.stages_path(): stages_file(rule, log)}
 
 
 def report(only_check: bool, say=print) -> int:
@@ -1181,7 +1207,7 @@ def main(argv=None) -> int:
     tr.add_argument("--log", type=Path, help="where the learning curve goes")
     te = sub.add_parser("test", help="the learned rule against the others on the experiment's 30 shifts (writes docs/learned-dispatch.json)")
     te.add_argument("--jobs", type=int, default=min(4, os.cpu_count() or 1), help="shifts at a time")
-    re = sub.add_parser("report", help="write docs/learned-dispatch.md and its two figures from what train and test wrote")
+    re = sub.add_parser("report", help="write docs/learned-dispatch.md, its two figures and sim/dispatch_stages.json from what train and test wrote")
     re.add_argument("--check", action="store_true", help="write nothing; exit 1 if a written file is out of date")
     a = p.parse_args(argv)
     if a.what == "train":

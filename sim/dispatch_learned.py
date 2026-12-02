@@ -37,6 +37,11 @@ counts as cost is set where the rule is trained (tools/learned_dispatch.py) and 
 Why weights and not a table: a table needs a fixed list of actions. Here the choices are whichever jobs
 and AGVs happen to be free, a different list every time, so the rule scores each pair with the same small
 set of learned numbers (Q-learning with a linear Q-function).
+
+The rule as it stood earlier in its training can be run too: sim/dispatch_stages.json keeps the weights after
+every round (round 0 is before any training, when every weight is zero and the rule takes the job that has
+waited longest and the lowest-numbered AGV). weights_after(round) reads them; a scenario carries them as
+dispatch_weights, and sim/control.py takes "training_round". That is how the 3D model shows the rule learning.
 """
 
 from __future__ import annotations
@@ -46,6 +51,7 @@ from collections import Counter
 from pathlib import Path
 
 WEIGHTS = Path(__file__).with_name("dispatch_weights.json")
+STAGES = Path(__file__).with_name("dispatch_stages.json")     # the weights after each round of training: tools/learned_dispatch.py report
 FEATURES = ("drive", "drive_served_1", "drive_served_2", "drive_load", "drive_truck", "waited", "waited_long",
             "discharge_1", "discharge_2", "load_0", "load_1", "load_2", "deliver")
 LONG_S = 240.0               # the part of a wait beyond four minutes also counts on its own
@@ -70,6 +76,33 @@ def load_weights(path: Path | None = None) -> dict:
             raise ValueError(f"{WEIGHTS.name} has no weight for {', '.join(missing)}: python tools/learned_dispatch.py train")
         _weights = found                             # kept only once it is known to be whole
     return _weights
+
+
+def stages_path() -> Path:
+    """Where the stages of the training are kept: beside the weights they led to, so that the two are always of one training."""
+    return WEIGHTS.with_name(STAGES.name)
+
+
+def load_stages(path: Path | None = None) -> dict:
+    """The rule after each round of its training, as tools/learned_dispatch.py wrote it:
+    {"stages": [{"round": 0, "shifts": 0, "weights": [...], ...}, ...], "yardsticks": {...}, ...}."""
+    path = stages_path() if path is None else Path(path)
+    if not path.exists():
+        raise ValueError(f"the stages of the learned rule's training are not written yet ({path.name} is missing): python tools/learned_dispatch.py report")
+    found = json.loads(path.read_text(encoding="utf-8"))
+    stages = found.get("stages") or []
+    if found.get("features") != list(FEATURES) or [st.get("round") for st in stages] != list(range(len(stages))) \
+            or any(len(st.get("weights") or ()) != len(FEATURES) for st in stages):
+        raise ValueError(f"{path.name} does not fit the rule as it is now: python tools/learned_dispatch.py report")
+    return found
+
+
+def weights_after(round_: int, path: Path | None = None) -> tuple:
+    """The rule's weights as they stood after this round of training, in the order of FEATURES. Round 0 is before any."""
+    stages = load_stages(path)["stages"]
+    if isinstance(round_, bool) or not isinstance(round_, int) or not 0 <= round_ < len(stages):
+        raise ValueError(f"the training round must be a whole number from 0 to {len(stages) - 1}, not {round_!r}")
+    return tuple(float(w) for w in stages[round_]["weights"])
 
 
 def crane_of(fleet, job) -> str | None:

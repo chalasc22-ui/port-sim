@@ -8,7 +8,9 @@ Run from the repo root (after `pip install -e .`):
                                     five modules, three ships, 12 AGVs, the gate. The viewer plays this one.
     viewer3d/terminal-variants.json the recorded what-if runs the viewer's control room offers when no
                                     simulator is behind it: the same morning with one thing changed
-                                    (sim.control.VARIANTS)
+                                    (sim.control.VARIANTS). It also carries "learning": what the dashboard's
+                                    Learning view draws beside the shift under the learned dispatch rule
+                                    (build_learning)
     viewer3d/demo-replay.json       the earlier six-container walkthrough (sim/run_demo.py); open the
                                     viewer with ?run=walkthrough to play it instead
 
@@ -45,6 +47,7 @@ The integrated run adds, all optional for the viewer:
 * settings (what sim.control was asked for) and problems (what the run's own checks found, usually nothing);
 * series: what the terminal was doing over the run in equal steps of time (sim.metrics.timeline), with the
   fleet's mean and lowest charge at the end of each step;
+  and the jobs that have no AGV at their pickup yet (jobs_unserved: what the learned dispatch rule keeps low);
 * why: the reasons the modules gave for their decisions, [time, module, [what it is about], text];
 * ships: each call with its draft, how many containers it brings and takes, and its times; trucks: every truck
   that came, with booked (its appointment; late: it lost it), picks and drops (container ids), arrived, in (let in) and gone, also
@@ -355,7 +358,7 @@ def replay_from_run(terminal, layout, settings: dict | None = None, problems: li
         done = j.times.get("done")                           # what each AGV was sent for, in time order: [from, until, what for, container]
         vehicles[j.agv].setdefault("jobs", []).append([r1(j.times["assigned"]), None if done is None else r1(done), j.purpose or j.kind, j.container])
     keep = ("end_min", "containers", "discharged", "loaded_on_ships", "left_by_truck", "ships_served", "trucks", "trucks_served",
-            "trucks_turned_away", "rehandles", "agv_jobs", "agv_km", "agv_kwh", "quay_crane_wait_min", "stalls",
+            "trucks_turned_away", "rehandles", "agv_jobs", "agv_km", "agv_kwh", "agv_wait_for_agv_min", "quay_crane_wait_min", "stalls",
             "ship_wait_min", "ship_turnaround_min", "truck_turnaround_min", "truck_gate_wait_min", "agv_blocked_min", "moves_per_hour")
     span = lambda d: {"t0": r1(d["t0"]), "t1": None if d["t1"] is None else r1(d["t1"])}
     disruptions = sorted(
@@ -422,6 +425,46 @@ def what_if(layout, settings: dict) -> dict:
     return replay_from_run(terminal, layout, settings=settings, problems=check(terminal))
 
 
+LEARN_RUN = "shift-learned"            # the what-if that plays the learned dispatch rule, as trained, on a whole shift
+LEARN_EARLIER = (0, 1)                 # the same shift is also run under the rule as it stood after these rounds of training
+LEARN_MEASURES = ("agv_wait_for_agv_min", "agv_km", "quay_moves_per_crane_hour", "ship_turnaround_min", "cost_min")
+LEARN_NUMBERS = ("end_min", "agv_wait_for_agv_min", "agv_km", "ship_turnaround_min", "quay_crane_wait_min")
+
+
+def learning_curve() -> dict:
+    """The learned dispatch rule after each round of its training, on the shifts kept aside for that
+    (sim/dispatch_stages.json, which tools/learned_dispatch.py writes from the training record), with the two
+    rules written by hand that it is measured against."""
+    from sim import dispatch_learned
+
+    stages = dispatch_learned.load_stages()
+    return {"run": LEARN_RUN, "development": stages["development"], "cost_in_words": stages["cost_in_words"],
+            "rounds": [{k: st[k] for k in ("round", "shifts", "by_lot", *LEARN_MEASURES)} for st in stages["stages"]],
+            "yardsticks": {name: {m: y[m] for m in LEARN_MEASURES} for name, y in stages["yardsticks"].items()}}
+
+
+def build_learning(layout) -> dict:
+    """What the dashboard's Learning view draws: the learning curve, and the shift of LEARN_RUN under the rule
+    as it stood before any training and after the first round. Of those earlier runs only the numbers are
+    kept (the jobs with no AGV at their pickup yet, step by step, and a few totals): the model plays the rule
+    as trained, and a whole run of a shift is three megabytes."""
+    from sim import control
+    from sim.metrics import check, summary, timeline
+
+    settings = next(v["settings"] for v in control.VARIANTS if v["id"] == LEARN_RUN)
+    earlier = []
+    for n in LEARN_EARLIER:
+        asked = {**settings, "training_round": n}
+        terminal = control.run(asked, layout)
+        problems = check(terminal)
+        if problems:
+            raise ValueError(f"the shift under the rule after round {n} of its training fails its checks: {problems[0]}")
+        numbers, series = summary(terminal), timeline(terminal)
+        earlier.append({"round": n, "settings": asked, "t_end": r1(terminal.end_s), "step_s": series["step_s"],
+                        "jobs_unserved": series["jobs_unserved"], "summary": {k: numbers[k] for k in LEARN_NUMBERS}})
+    return {**learning_curve(), "earlier": earlier}
+
+
 def build_variants(layout) -> dict:
     """The recorded what-if runs. The plan itself is terminal-replay.json, so it carries no replay here."""
     from sim import control
@@ -432,7 +475,7 @@ def build_variants(layout) -> dict:
         if replay and replay["problems"]:
             raise ValueError(f"what-if {v['id']!r} fails its checks: {replay['problems'][0]}")
         out.append({**v, "replay": replay})
-    return {"layout": layout.name, "variants": out}
+    return {"layout": layout.name, "variants": out, "learning": build_learning(layout)}
 
 
 def main() -> int:
@@ -450,6 +493,8 @@ def main() -> int:
     VARIANTS_OUT.write_text(json.dumps(variants, separators=(",", ":")) + "\n")
     print(f"wrote {VARIANTS_OUT.relative_to(ROOT)} ({VARIANTS_OUT.stat().st_size / 1024:.0f} KB): {len(variants['variants'])} what-if runs, "
           + ", ".join(f"{v['id']} {v['replay']['t_end'] / 60:.0f} min" for v in variants["variants"] if v["replay"]))
+    print("  learning: the curve of " + str(len(variants["learning"]["rounds"]) - 1) + " rounds, and the shift under the rule "
+          + " and ".join("before training" if e["round"] == 0 else f"after round {e['round']}" for e in variants["learning"]["earlier"]))
     return 0
 
 

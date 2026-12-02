@@ -3,18 +3,18 @@
 Run from the repo root:
 
     python tools/preflight.py             # about ten seconds
-    python tools/preflight.py --full      # also simulates the shift the tour shows (about ten seconds more)
-    python tools/preflight.py --tests     # also runs the test suite (about two minutes more)
+    python tools/preflight.py --full      # also simulates the two shifts the tour shows (about twenty seconds more)
+    python tools/preflight.py --tests     # also runs the test suite (about three minutes more)
 
 It checks, in the order a demo depends on them:
 
     Python and the packages the project needs
     the layout and its compiled file
     the files the 3D page needs to work without the internet (viewer3d/vendor/)
-    the recorded runs the one-file page plays, the two the guided tour shows among them
+    the recorded runs the one-file page plays, the three the guided tour shows among them
     the one-file page: there, current, and asking the network for nothing
     the simulator: the plan gives the recorded numbers and passes its own checks
-    the learned dispatch rule: its weights are there and whole, and its write-up is what the numbers give
+    the learned dispatch rule: its weights are there and whole, and its write-up and its training stages are what the numbers give
     the control room: it starts, serves the page, simulates a change and refuses nonsense
 
 and then says what to open. A line that is not "ok" says what to do about it. The exit status is 0 when
@@ -50,7 +50,8 @@ REPLAY = VIEWER / "terminal-replay.json"
 VARIANTS = VIEWER / "terminal-variants.json"
 PYTHON = (3, 11)                              # pyproject.toml: requires-python
 PACKAGES = ("pydantic", "networkx")           # what the simulator and the control room import; matplotlib only draws the 2D maps
-TOUR_RUNS = ("agv-fleet-6", "shift")          # the other runs the guided tour plays (viewer3d/index.html, buildShots)
+TOUR_RUNS = ("agv-fleet-6", "shift", "shift-learned")      # the other runs the guided tour plays (viewer3d/index.html, buildShots)
+COUNT = {2: "two", 3: "three", 4: "four"}
 PORT = 8642                                   # the control room's own
 
 
@@ -169,7 +170,7 @@ def check_recorded(r: Report, have: dict) -> None:
         what += [f"the tour's {' and '.join(no_tour)} not recorded"] if no_tour else []
         r.fail("recorded runs: " + "; ".join(what), "python tools/build_viewer_replay.py, then python tools/bundle_viewer.py")
     else:
-        r.ok(f"recorded runs: the plan and {len(runs)} others ({mb(REPLAY)} and {mb(VARIANTS)}), the tour's two among them")
+        r.ok(f"recorded runs: the plan and {len(runs)} others ({mb(REPLAY)} and {mb(VARIANTS)}), the tour's {COUNT.get(len(TOUR_RUNS), len(TOUR_RUNS))} among them")
 
 
 def check_page(r: Report, have: dict) -> None:
@@ -195,7 +196,7 @@ def check_simulator(r: Report, have: dict, full: bool = False) -> None:
     layout, plan, variants = have["layout"], have.get("plan"), have.get("variants", {})
     runs = [("the plan", {}, plan and plan["summary"])]
     runs += [(f"what-if {i}", variants[i]["settings"], variants[i]["replay"]["summary"])
-             for i in TOUR_RUNS if (variants.get(i) or {}).get("replay") and (full or i != "shift")]
+             for i in TOUR_RUNS if (variants.get(i) or {}).get("replay") and (full or not i.startswith("shift"))]
     for name, settings, recorded in runs:
         started = time.perf_counter()
         terminal = control.run(settings, layout)
@@ -213,8 +214,10 @@ def check_simulator(r: Report, have: dict, full: bool = False) -> None:
                        "python tools/build_viewer_replay.py, then python tools/bundle_viewer.py")
             else:
                 r.ok(f"{text}, every check holds, the same numbers as recorded")
-    if not full and (variants.get("shift") or {}).get("replay"):
-        r.ok("simulator: the shift at real scale was not run (--full runs it: the tour's stop for it waits that long in the control room)")
+    shifts = [i for i in TOUR_RUNS if i.startswith("shift") and (variants.get(i) or {}).get("replay")]
+    if not full and shifts:
+        r.ok(f"simulator: the {COUNT.get(len(shifts), len(shifts))} shifts at real scale were not run (--full runs them: the tour's stops for them wait that long in the control room)"
+             if len(shifts) > 1 else "simulator: the shift at real scale was not run (--full runs it: the tour's stop for it waits that long in the control room)")
 
 
 def check_learned(r: Report, have: dict) -> None:
@@ -234,9 +237,9 @@ def check_learned(r: Report, have: dict) -> None:
         r.warn(f"{text}, but its write-up cannot be checked ({problem})", "python tools/learned_dispatch.py test, then python tools/learned_dispatch.py report")
         return
     if stale:
-        r.warn(f"{text}, but docs/learned-dispatch.md is not what the numbers give now", "python tools/learned_dispatch.py report")
+        r.warn(f"{text}, but docs/learned-dispatch.md or sim/dispatch_stages.json is not what the numbers give now", "python tools/learned_dispatch.py report")
     else:
-        r.ok(f"{text}, and its write-up (docs/learned-dispatch.md) is current")
+        r.ok(f"{text}, and its write-up (docs/learned-dispatch.md) and its training stages are current")
 
 
 def check_control_room(r: Report, have: dict) -> None:
@@ -336,7 +339,7 @@ def preflight(full: bool = False, tests: bool = False, out=print) -> Report:
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description="Check that this computer is ready to show the terminal.")
-    p.add_argument("--full", action="store_true", help="also simulate the shift at real scale that the tour shows")
+    p.add_argument("--full", action="store_true", help="also simulate the two shifts at real scale that the tour shows")
     p.add_argument("--tests", action="store_true", help="also run the test suite")
     a = p.parse_args(argv)
     report = preflight(full=a.full, tests=a.tests)
