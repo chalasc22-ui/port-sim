@@ -226,6 +226,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .ships b { font-weight: 600; }
 .ships span { color: var(--ink-soft); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .charts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.charts.learn { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr); }      /* two measures of the training, and this shift before and after it */
 .chart { position: relative; margin: 0; min-width: 0; border: 1px solid var(--rule); border-radius: 6px; padding: 7px 10px 5px; display: flex; flex-direction: column; gap: 3px; }
 .chart figcaption { font: 600 13px/1.25 var(--body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chart figcaption span { font-weight: 400; color: var(--ink-soft); }
@@ -233,6 +234,8 @@ button:disabled { opacity: 0.45; cursor: default; }
 .keys li { white-space: nowrap; }
 .keys i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; vertical-align: -0.5px; }
 .keys i.line { width: 12px; height: 2px; border-radius: 1px; vertical-align: 3px; }
+.keys i.line.dash { width: 19px; background: repeating-linear-gradient(90deg, var(--ink-soft) 0 5px, transparent 5px 8px); }       /* a rule written by hand: a line to measure against */
+.keys i.line.dots { width: 17px; background: repeating-linear-gradient(90deg, var(--ink-soft) 0 2px, transparent 2px 5px); }
 .keys b { font-weight: 600; color: var(--ink); margin-left: 4px; font-variant-numeric: tabular-nums; }
 .plot { position: relative; flex: 1 1 auto; min-height: clamp(96px, 14vh, 150px); cursor: crosshair; touch-action: pan-y; border-radius: 3px; }      /* taller where the screen has the room */
 .plot:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
@@ -246,6 +249,11 @@ button:disabled { opacity: 0.45; cursor: default; }
 .plot .cursor { stroke: var(--ink); stroke-width: 1; shape-rendering: crispEdges; }
 .plot .probe { stroke: var(--ink-soft); stroke-width: 1; shape-rendering: crispEdges; }
 .plot .band { fill: var(--ink); opacity: 0.07; }
+.plot .gap { opacity: 0.16; }                                      /* between two lines: what one run saved against the other */
+.plot.curve { cursor: default; }                                   /* not over the run's clock: nothing to click */
+.plot .ref { fill: none; stroke: var(--ink-soft); stroke-width: 1.5; }
+.plot .pt { fill: var(--s1); stroke: var(--panel); stroke-width: 2; }
+.plot text.end { fill: var(--ink); font-weight: 600; }
 .meters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; flex: 1 1 auto; padding-top: 3px; }
 .meters > div { display: flex; flex-direction: column; justify-content: space-between; min-height: 104px; }
 .meters p { margin: 0; display: grid; grid-template-columns: 3.4em minmax(0, 1fr) 2.6em; gap: 6px; align-items: center; font-size: 11.5px; line-height: 1; }
@@ -293,6 +301,8 @@ button:disabled { opacity: 0.45; cursor: default; }
   .tile { flex: 1 1 110px; }
   .tile.wide { flex: 1 1 100%; }
   .charts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .charts.learn { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .charts.learn > :last-child { grid-column: 1 / -1; }
 }
 
 @media (max-width: 760px) {
@@ -316,7 +326,8 @@ button:disabled { opacity: 0.45; cursor: default; }
   .dash-body { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
   .dash.open .dash-line { display: none; }
   .tile { flex: 1 1 40%; }
-  .charts { grid-template-columns: minmax(0, 1fr); }
+  .charts, .charts.learn { grid-template-columns: minmax(0, 1fr); }
+  .charts.learn > :last-child { grid-column: auto; }
   .feed li { grid-template-columns: 5.4em minmax(0, 1fr); }
   .feed .what { grid-column: 1 / -1; }
 }
@@ -495,12 +506,14 @@ button:disabled { opacity: 0.45; cursor: default; }
         <div class="seg" role="group" aria-label="What the dashboard shows" id="dash-tabs" hidden>
           <button type="button" data-tab="charts" aria-pressed="true">Charts</button>
           <button type="button" data-tab="why" aria-pressed="false">Decisions</button>
+          <button type="button" data-tab="learn" id="tab-learn" aria-pressed="false" hidden>Learning</button>
           <button type="button" data-tab="table" aria-pressed="false">Table</button>
         </div>
       </div>
       <div class="dash-body" id="dash-body" hidden>
         <div class="tiles" id="tiles"></div>
         <div class="charts" id="charts"></div>
+        <div class="charts learn" id="learn" hidden></div>
         <div class="feed" id="feed" hidden></div>
         <div class="tablebox" id="dash-table" hidden></div>
       </div>
@@ -545,6 +558,7 @@ button:disabled { opacity: 0.45; cursor: default; }
   let SIM = (data.sim && data.sim.replay) || null;      // the run being played: the plan, a recorded what-if, or one the control room just made
   const HEAT = (data.sim && data.sim.waiting) || null;  // the stress test's waiting map
   const PLAN = SIM, VARIANTS = (data.variants && data.variants.variants) || [];
+  const LEARN = (data.variants && data.variants.learning) || null;      // the learned dispatch rule after each round of its training (tools/build_viewer_replay.py)
   const CONTROL = data.control || null;                 // set when tools/control_room.py serves the page: the simulator answers /api/run
   const W = L.width, H = L.height, M_PER_CELL = L.cell_size_m;
   const TIER = 2.59 / M_PER_CELL;                      // a container is 2.59 m high
@@ -3695,6 +3709,7 @@ button:disabled { opacity: 0.45; cursor: default; }
   // the tiles and the lists follow the clock. Counts are read from the run's own lifts, not worked out a second way.
   const dashEl = el("dash"), dashBody = el("dash-body"), dashToggle = el("dash-toggle"), dashLine = el("dash-line"), dashTabs = el("dash-tabs");
   const tilesEl = el("tiles"), chartsEl = el("charts"), feedEl = el("feed"), dashTable = el("dash-table"), tipEl = el("dash-tip");
+  const learnEl = el("learn"), tabLearn = el("tab-learn");
   // key in the run's series, its full name, and the short one a legend has room for
   const AGV_STATES = [["loaded", "Driving loaded", "Loaded"], ["empty", "Driving empty", "Empty"], ["crane", "At a crane", "At a crane"],
     ["held", "Held up or broken down", "Held up"], ["charger", "At a charger", "At a charger"], ["idle", "Standing by", "Standing by"]];
@@ -3754,21 +3769,39 @@ button:disabled { opacity: 0.45; cursor: default; }
     }
     return { len, cols };
   }
+  // The learned dispatch rule. The Learning view belongs to one run: the shift under the rule as trained (LEARN.run). Beside it
+  // the page has the same shift under the rule as it stood earlier in its training, as numbers only.
+  const canon = o => JSON.stringify(o, (k, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map(key => [key, v[key]])) : v));
+  const stageName = r => (r ? [`After round ${r} of its training`, `After round ${r}`] : ["Before any training", "Before training"]);
+  function learnOf(r) {
+    const v = LEARN && VARIANTS.find(o => o.id === LEARN.run);
+    if (!v || !r.settings || !r.series.jobs_unserved || canon(r.settings) !== canon(v.settings)) return null;
+    // the minutes jobs have waited for an AGV so far: each step's jobs with no AGV at their pickup yet, times its length
+    const waited = (end, step, level) => { let sum = 0; return [[0, 0], ...level.map((n, i) => { const t1 = Math.min((i + 1) * step, end); sum += n * (t1 - i * step) / 60; return [t1, sum]; })]; };
+    const last = LEARN.rounds[LEARN.rounds.length - 1];
+    const runs = [...(LEARN.earlier || []).map(e => ({ round: e.round, end: e.t_end, pts: waited(e.t_end, e.step_s, e.jobs_unserved) })),
+      { round: last.round, end: r.t_end, pts: waited(r.t_end, r.series.step_s, r.series.jobs_unserved), own: true }];
+    const tMax = Math.max(...runs.map(o => o.end));
+    for (const o of runs) { if (o.end < tMax - 1) o.pts.push([tMax, o.pts[o.pts.length - 1][1]]); [o.name, o.key] = o.own ? [`As trained, after ${last.shifts} shifts`, "As trained"] : stageName(o.round); }
+    return { runs, tMax, last };
+  }
   function dashRun() {                // once per run: what the dashboard and the cards read from it
     const S = SIM && !oneShipRun && SIM.series;
     dash = null;
     if (S) {
       const like = !!PLAN && PLAN !== SIM && PLAN.name === SIM.name && !!PLAN.series;      // a run of the same workload is drawn against the plan
-      const why = SIM.why || [], whyBy = {};
+      const why = SIM.why || [], whyBy = {}, learn = learnOf(SIM);
       why.forEach((w, i) => { for (const id of new Set(w[2])) if (id) { const l = whyBy[id] || (whyBy[id] = { idx: [], t: [] }); l.idx.push(i); l.t.push(w[0]); } });
-      dash = { S, like, tMax: Math.max(SIM.t_end, like ? PLAN.t_end : 0), why, whyBy, whyT: why.map(w => w[0]), facts: runFacts(SIM), plan: like ? runFacts(PLAN) : null,
+      dash = { S, like, learn, tMax: Math.max(SIM.t_end, like ? PLAN.t_end : 0, learn ? learn.tMax : 0), why, whyBy, whyT: why.map(w => w[0]), facts: runFacts(SIM), plan: like ? runFacts(PLAN) : null,
         ship: Object.fromEntries((SIM.ships || []).map(s => [s.id, s])), truck: Object.fromEntries((SIM.trucks || []).map(k => [k.id, k])),
         cols: columnsOf(SIM), agvs: simVehicles.filter(v => !v.truck) };
     }
     showDash();
+    tabLearn.hidden = !(dash && dash.learn);
+    if (dashTab === "learn" && tabLearn.hidden) setDash(dashOpen, "charts", false);       // another run: back to its own charts
     if (!dash) return;
     drawFeed();
-    if (dashOpen) { drawCharts(); drawTable(); }
+    if (dashOpen) { drawCharts(); drawLearn(); drawTable(); }
     dashTick(true);
   }
   function showDash() { dashEl.hidden = !dash || mode !== "sim"; if (dashEl.hidden) tipEl.hidden = true; }
@@ -3819,16 +3852,19 @@ button:disabled { opacity: 0.45; cursor: default; }
   function drawLines(fig, series, label) {           // series: [{ name, paint, pts, wash }]
     const plot = fig.querySelector(".plot"), keys = fig.querySelector(".keys");
     keys.hidden = series.length < 2;                 // one line needs no legend: the title says what it is
-    keys.innerHTML = series.map(s => `<li><i class="line" style="background:${s.paint}"></i>${esc(s.key || s.name)}<b></b></li>`).join("");
+    keys.innerHTML = series.map(s => `<li><i class="line" style="${s.dash ? `width:18px;background:repeating-linear-gradient(90deg, ${s.paint} 0 4px, transparent 4px 7px)` : `background:${s.paint}`}"></i>` +
+      `${esc(s.key || s.name)}<b></b></li>`).join("");
     const reads = [...keys.querySelectorAll("b")];     // each line's value at the run's clock, beside its name
     const peak = Math.max(1, ...series.flatMap(s => s.pts.map(p => p[1]))), step = tickStep(peak / 3), top = Math.max(step, Math.ceil(peak / step - 1e-9) * step);
     const ticks = Array.from({ length: Math.round(top / step) + 1 }, (_, i) => i * step);
     const f = plotFrame(plot, top, ticks), clip = "clip-" + fig.id, path = s => s.pts.map(([t, v], i) => `${i ? "L" : "M"}${f.X(t).toFixed(1)},${f.Y(v).toFixed(1)}`).join("");
     let marks = "";
-    for (const s of series) {
+    for (const s of [...series].sort((a, b) => !!a.dash - !!b.dash)) {      // a dashed line is drawn last, over the one it may lie on
       const d = path(s), x0 = f.X(s.pts[0][0]).toFixed(1), x1 = f.X(s.pts[s.pts.length - 1][0]).toFixed(1), y0 = f.Y(0).toFixed(1);
+      const dashes = s.dash ? ` stroke-dasharray="${s.dash}"` : "";
       if (s.wash) marks += `<path d="${d}L${x1},${y0}L${x0},${y0}Z" fill="url(#wash-${fig.id})" clip-path="url(#${clip})"/>`;
-      marks += `<path class="ln later" d="${d}" stroke="${s.paint}"/><path class="ln" d="${d}" stroke="${s.paint}" clip-path="url(#${clip})"/>`;
+      if (s.gapTo) marks = `<path class="gap" d="${d}${[...s.gapTo.pts].reverse().map(([t, v]) => `L${f.X(t).toFixed(1)},${f.Y(v).toFixed(1)}`).join("")}Z" fill="${s.paint}" clip-path="url(#${clip})"/>` + marks;
+      marks += `<path class="ln later" d="${d}" stroke="${s.paint}"${dashes}/><path class="ln" d="${d}" stroke="${s.paint}"${dashes} clip-path="url(#${clip})"/>`;
     }
     plot.setAttribute("role", "group");
     plot.setAttribute("aria-label", `${label}. Arrow keys read the values, Enter moves the run's clock there. The Table view has every number.`);
@@ -3931,6 +3967,75 @@ button:disabled { opacity: 0.45; cursor: default; }
   }
   new ResizeObserver(() => { if (chartsEl.clientWidth && chartsEl.clientWidth !== chartW) { drawCharts(); dashTick(true); } }).observe(chartsEl);
 
+  // -- the learned rule: what it did after each round of its training, and this shift under the rule before and after --
+  // the two rules written by hand that it is measured against: a short name for a key, the whole one for a tooltip and the table
+  const HAND = [["nearest_feasible", "Planned rule", "The planned rule (Nearest with charge)", "dash", "6 4"], ["nearest_job", "One line, by hand", "One line written by hand (Nearest job first)", "dots", "2 4"]];
+  function drawCurve(fig, key, digits, what) {       // one measure after each round, on the shifts kept aside from training: not over this run's clock
+    const plot = fig.querySelector(".plot"), R = LEARN.rounds, n = R.length, last = R[n - 1];
+    const fmt = v => v.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+    const refs = HAND.filter(([id]) => LEARN.yardsticks[id]).map(([id, short, name, cls, dashes]) => ({ short, name, cls, dashes, v: LEARN.yardsticks[id][key] }));
+    fig.querySelector(".keys").innerHTML = `<li><i class="line" style="background:var(--s1)"></i>Learned rule</li>` + refs.map(r => `<li><i class="line ${r.cls}"></i>${r.short}</li>`).join("");
+    // the axis does not start at zero: the whole change is a tenth of the value, and the ticks say where it starts
+    const all = [...R.map(r => r[key]), ...refs.map(r => r.v)], span = (Math.max(...all) - Math.min(...all)) || 1;
+    const p10 = Math.pow(10, Math.floor(Math.log10(span / 3))), mant = span / 3 / p10, step = (mant <= 1 ? 1 : mant <= 2 ? 2 : mant <= 5 ? 5 : 10) * p10;
+    const lo = Math.floor(Math.min(...all) / step + 1e-9) * step, hi = Math.ceil(Math.max(...all) / step - 1e-9) * step, xMax = last.shifts || 1;
+    const w = plot.clientWidth, h = plot.clientHeight, m = { l: digits ? 25 : 36, r: 40, t: 8, b: 15 }, pw = Math.max(20, w - m.l - m.r), ph = h - m.t - m.b;
+    const X = shifts => m.l + shifts / xMax * pw, Y = v => m.t + ph - (v - lo) / (hi - lo) * ph, crisp = v => Math.round(v) + 0.5;
+    const places = Math.max(0, -Math.floor(Math.log10(step) + 1e-9));       // a tick needs no more decimals than the step between ticks
+    let svg = "";
+    for (let v = lo; v <= hi + step / 2; v += step) svg += `<line class="grid" x1="${m.l}" x2="${m.l + pw}" y1="${crisp(Y(v))}" y2="${crisp(Y(v))}"/>` +
+      `<text x="${m.l - 5}" y="${(Y(v) + 3.5).toFixed(1)}" text-anchor="end">${v.toLocaleString("en-US", { minimumFractionDigits: places, maximumFractionDigits: places })}</text>`;
+    const every = [10, 20, 40, 50, 100, 200, 500].find(e => xMax / e <= 4) || xMax;
+    for (let at = 0; at <= xMax; at += every) svg += `<text x="${X(at).toFixed(1)}" y="${h - 2}" text-anchor="${at ? "middle" : "start"}">${at}${at + every > xMax ? " shifts" : ""}</text>`;
+    for (const r of refs) svg += `<line class="ref" x1="${m.l}" x2="${m.l + pw}" y1="${Y(r.v).toFixed(1)}" y2="${Y(r.v).toFixed(1)}" stroke-dasharray="${r.dashes}"/>`;
+    svg += `<path class="ln" stroke="var(--s1)" d="${R.map((r, i) => `${i ? "L" : "M"}${X(r.shifts).toFixed(1)},${Y(r[key]).toFixed(1)}`).join("")}"/>` +
+      `<line class="probe" y1="${m.t}" y2="${m.t + ph}" visibility="hidden"/>` +
+      R.map((r, i) => `<circle class="pt" cx="${X(r.shifts).toFixed(1)}" cy="${Y(r[key]).toFixed(1)}" r="${i === n - 1 ? 4.5 : 3}"/>`).join("");
+    // where each line ends, its value: the rule's own in full weight, and no two on top of each other
+    const ends = [{ v: last[key], own: true }, ...refs].map(o => ({ ...o, y: Y(o.v) })).sort((a, b) => a.y - b.y);
+    for (let i = 1; i < ends.length; i++) ends[i].y = Math.max(ends[i].y, ends[i - 1].y + 11);
+    const over = Math.max(0, ends[ends.length - 1].y - (m.t + ph + 2));
+    for (const o of ends) svg += `<text${o.own ? ' class="end"' : ""} x="${m.l + pw + 6}" y="${(o.y - over + 3.5).toFixed(1)}">${fmt(o.v)}</text>`;
+    plot.classList.add("curve");
+    plot.setAttribute("role", "group");
+    plot.setAttribute("aria-label", `${what}, on ${LEARN.development.shifts} shifts kept aside from training: ${fmt(R[0][key])} before any training` +
+      (n > 2 ? `, ${fmt(R[1][key])} after the first ${R[1].shifts} shifts` : "") + ` and ${fmt(last[key])} after ${last.shifts}. ` +
+      refs.map(r => `${r.name}: ${fmt(r.v)}.`).join(" ") + ` Arrow keys read each round. The Table view has every number.`);
+    plot.innerHTML = `<svg aria-hidden="true">${svg}</svg>`;
+    const line = plot.querySelector(".probe");
+    let cur = -1;
+    const show = i => { cur = i; const r = R[i], x = crisp(X(r.shifts));
+      line.setAttribute("x1", x); line.setAttribute("x2", x); line.setAttribute("visibility", "visible");
+      tipEl.innerHTML = `<h4>${r.round ? `After round ${r.round}: ${r.shifts} training shifts` : "Before any training"}</h4>` +
+        tipRows([["var(--s1)", fmt(r[key]), "The learned rule, at that point"], ...refs.map(o => ["var(--ink-soft)", fmt(o.v), o.name])]);
+      tipEl.hidden = false; placeTip(plot, X(r.shifts)); };
+    const hide = () => { cur = -1; line.setAttribute("visibility", "hidden"); tipEl.hidden = true; };
+    plot.addEventListener("pointermove", ev => { const at = (ev.clientX - plot.getBoundingClientRect().left - m.l) / pw * xMax;
+      show(R.reduce((best, r, i) => (Math.abs(r.shifts - at) < Math.abs(R[best].shifts - at) ? i : best), 0)); });
+    plot.addEventListener("pointerleave", hide);
+    plot.addEventListener("blur", hide);
+    plot.addEventListener("keydown", ev => {
+      const to = ev.key === "ArrowLeft" ? Math.max(0, cur - 1) : ev.key === "ArrowRight" ? Math.min(n - 1, cur + 1) : ev.key === "Home" ? 0 : ev.key === "End" ? n - 1 : null;
+      if (to !== null) { show(to); ev.preventDefault(); } else if (ev.key === "Escape" && cur >= 0) { hide(); ev.stopPropagation(); }
+    });
+  }
+  let learnW = -1;
+  function drawLearn() {
+    if (!dash || !dash.learn || !dashOpen || dashTab !== "learn" || !learnEl.clientWidth) return;       // not while it is out of sight: there is nothing to measure
+    learnW = learnEl.clientWidth;
+    const L = dash.learn, kept = `${LEARN.development.shifts} shifts kept aside`;
+    learnEl.innerHTML = figure("learn-wait", "A job waits for its AGV", `min, ${kept}`) + figure("learn-km", "AGVs drive", `km a shift, ${kept}`) +
+      figure("learn-shift", "Jobs waiting for an AGV, this shift", "minutes so far");
+    drawCurve(el("fig-learn-wait"), "agv_wait_for_agv_min", 2, "How long a job waits for its AGV, in minutes, after each round of the rule's training");
+    drawCurve(el("fig-learn-km"), "agv_km", 0, "How far the AGVs drive in a shift, in kilometres, after each round of the rule's training");
+    const before = L.runs.find(o => o.round === 0);
+    // after the first round the rule may already do as it does when trained: that line is dashed, so both show where they lie together
+    drawLines(el("fig-learn-shift"), L.runs.map(o => ({ name: o.name, key: o.key, paint: o.own ? "var(--s1)" : o.round ? "var(--s2)" : "var(--dim)", pts: o.pts,
+      gapTo: o.own ? before : null, dash: o.own || !o.round ? null : "5 4" })),
+      "The minutes jobs have waited for an AGV so far in this shift, under the rule as trained" + (before ? ", against the same shift under the rule before training" : ""));
+  }
+  new ResizeObserver(() => { if (learnEl.clientWidth && learnEl.clientWidth !== learnW) { drawLearn(); dashTick(true); } }).observe(learnEl);
+
   // -- the same numbers as a table --
   function drawTable() {
     if (!dash || !dashOpen || dashTab !== "table") return;
@@ -3944,8 +4049,25 @@ button:disabled { opacity: 0.45; cursor: default; }
     dashTable.innerHTML = `<table><caption>The run in steps of ${mins >= 60 ? plural(mins / 60, "hour") : plural(mins, "minute")}: totals and batteries at the end of each step, everything else its average</caption>` +
       `<thead><tr>${heads.map(h => `<th scope="col">${h}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table>` +
       `<table><caption>Cranes over the whole run</caption><thead><tr><th scope="col">Crane</th><th scope="col">At work</th><th scope="col">Lifts</th></tr></thead><tbody>` +
-      ids.map(id => `<tr><td>${esc(id)}</td><td>${Math.round(meanOver(SIM, S.cranes[id], 0, SIM.t_end) * 100)}%</td><td>${(liftsBy[id] || []).length}</td></tr>`).join("") + `</tbody></table>`;
+      ids.map(id => `<tr><td>${esc(id)}</td><td>${Math.round(meanOver(SIM, S.cranes[id], 0, SIM.t_end) * 100)}%</td><td>${(liftsBy[id] || []).length}</td></tr>`).join("") + `</tbody></table>` +
+      (dash.learn ? learnTable() : "");
     rowAt = -2;
+  }
+
+  function learnTable() {             // the Learning view's numbers: the rule after each round, the rules written by hand, and this shift
+    const row = (name, r, extra = ["", ""]) => `<tr><td>${name}</td><td>${extra[0]}</td><td>${extra[1]}</td><td>${r.agv_wait_for_agv_min.toFixed(2)}</td><td>${Math.round(r.agv_km).toLocaleString("en-US")}</td>` +
+      `<td>${r.quay_moves_per_crane_hour.toFixed(2)}</td><td>${r.ship_turnaround_min.toFixed(1)}</td></tr>`;
+    const heads = ["Rule", "Training shifts", "Choices by lot so far", "A job waits for its AGV, min", "AGVs drive, km", "Quay moves per crane-hour", "Ship in port, min"];
+    const shift = [...(LEARN.earlier || []).map(e => [stageName(e.round)[0], e.summary]), [`As trained, after ${dash.learn.last.shifts} shifts`, SIM.summary]];
+    const total = o => Math.round(o.pts[o.pts.length - 1][1]).toLocaleString("en-US");
+    return `<table><caption>The learned rule after each round of its training: means over ${LEARN.development.shifts} shifts kept aside from training</caption>` +
+      `<thead><tr>${heads.map(h => `<th scope="col">${h}</th>`).join("")}</tr></thead><tbody>` +
+      LEARN.rounds.map(r => row(stageName(r.round)[0], r, [r.shifts, r.by_lot.toLocaleString("en-US")])).join("") +
+      HAND.filter(([id]) => LEARN.yardsticks[id]).map(([id, , name]) => row(name, LEARN.yardsticks[id])).join("") + `</tbody></table>` +
+      `<table><caption>This shift under the rule at three moments of its training</caption><thead><tr>` +
+      ["Rule", "Jobs waited for an AGV, min in all", "A job waits for its AGV, min", "AGVs drive, km", "Ship in port, min", "Finished after, min"].map(h => `<th scope="col">${h}</th>`).join("") + `</tr></thead><tbody>` +
+      shift.map(([name, a], i) => `<tr><td>${name}</td><td>${total(dash.learn.runs[i])}</td><td>${a.agv_wait_for_agv_min.toFixed(1)}</td><td>${Math.round(a.agv_km).toLocaleString("en-US")}</td>` +
+        `<td>${a.ship_turnaround_min.toFixed(1)}</td><td>${Math.round(a.end_min)}</td></tr>`).join("") + `</tbody></table>`;
   }
 
   // -- the decisions: every reason the modules gave, the latest first --
@@ -4000,6 +4122,8 @@ button:disabled { opacity: 0.45; cursor: default; }
           `<li><button type="button" data-pin="${esc(s.id)}" title="${esc(now.text)}. Show why."><b>${esc(s.id)}</b><span>${esc(now.brief || now.text)}</span></button></li>`).join("") + `</ul></div>`;
       if (html !== tilesWas) { tilesEl.innerHTML = html; tilesWas = html; }
       for (const fig of chartsEl.children) if (fig.tick) fig.tick(T);
+    } else if (dashTab === "learn") {
+      for (const fig of learnEl.children) if (fig.tick) fig.tick(T);
     } else if (dashTab === "why") {
       const n = upTo(dash.whyT, T), key = n + "|" + feedOnly;
       if (key !== feedWas || force) {
@@ -4017,17 +4141,20 @@ button:disabled { opacity: 0.45; cursor: default; }
   }
   function setDash(open, tab, remember = true) {       // open or close the drawer, and choose what it shows
     dashOpen = !!open;
-    if (tab && ["charts", "why", "table"].includes(tab)) dashTab = tab;
+    if (tab && ["charts", "why", "table", "learn"].includes(tab)) dashTab = tab;
+    if (dashTab === "learn" && !(dash && dash.learn)) dashTab = "charts";      // only beside the run it is about
     dashEl.classList.toggle("open", dashOpen);
     dashToggle.setAttribute("aria-expanded", String(dashOpen));
     dashBody.hidden = dashTabs.hidden = !dashOpen;
     tilesEl.hidden = chartsEl.hidden = dashTab !== "charts";
+    learnEl.hidden = dashTab !== "learn";
     feedEl.hidden = dashTab !== "why";
     dashTable.hidden = dashTab !== "table";
     tipEl.hidden = true;
     for (const b of dashTabs.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.tab === dashTab));
     if (remember) try { localStorage.setItem("portDash", JSON.stringify({ open: dashOpen, tab: dashTab })); } catch (err) { /* no storage here: it opens as it does the first time */ }
     drawCharts();
+    drawLearn();
     drawTable();
     dashTick(true);
   }
@@ -4197,6 +4324,14 @@ button:disabled { opacity: 0.45; cursor: default; }
           `${stations.length} chargers, ${r.trucks.length} trucks at the gate and ${r.containers.length.toLocaleString("en-US")} containers. ${Math.round((r.t_end * 0.72 - 1800) / 3600)} hours pass in this stop. ` +
           `Thirty such runs for each setting give the experiment its confidence intervals.`; },
       cam: round(60, 46, 1.62, 1.0) });
+    // the same shift with the AGV jobs given out by the rule that was learned, and the drawer on what its training did
+    const taught = LEARN && !oneShipRun ? VARIANTS.find(v => v.id === "shift-learned" && (v.replay || CONTROL)) : null;
+    if (taught && LEARN.run === taught.id) shots.push({ module: "AGVs", title: "A rule that learned", run: taught, dash: "learn", needsDash: true, T: () => [1800, taught.replay.t_end], dur: 16,
+      text: () => { const R = LEARN.rounds, w = r => r.agv_wait_for_agv_min, a = R[0], b = R[R.length - 1], early = R.length > 2 && w(a) > w(b) && (w(a) - w(R[1])) / (w(a) - w(b)) >= 0.9;
+        return `The AGV jobs of this shift are given out by a rule that was learned. Untrained, it took no account of the drive. It trained on ${b.shifts} simulated shifts: on ` +
+          `${LEARN.development.shifts} others kept aside, a job waits ${w(b).toFixed(1)} minutes for its AGV instead of ${w(a).toFixed(1)}` +
+          (early ? `, nearly all of it gained in the first round. ` : ". ") + `A rule one line long, written by hand, does as well: the dotted line.`; },
+      cam: round(58, 40, 1.0, 1.42) });
     if (heatText) shots.push({ module: "Layout", title: "Where vehicles wait", heat: true, T: [420, 620], dur: 9,
       text: `The stress test runs ${HEAT.fleet} AGVs for an hour. Each column is the time vehicles spent waiting for that cell to clear: ${HEAT.quayShare}% of it is on the quay.`,
       cam: still([-14, 46, qz + 44], [-6, 0, qz + 8], [10, 42, qz + 42], [4, 0, qz + 8]) });

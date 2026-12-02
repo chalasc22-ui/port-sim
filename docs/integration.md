@@ -119,10 +119,10 @@ been changed shows up as soon as the control room is started again.
 | A ship is late, deeper, or loses radio contact | ship arrival | Set per ship in the settings (`vessels`); the page has no control for it yet. |
 
 The page that is shared by link, and `viewer3d/dames-point-3d.html`, have no simulator behind them. Their
-Control room offers fourteen recorded runs instead (`VARIANTS` in `sim/control.py`): eleven what-ifs with one
+Control room offers fifteen recorded runs instead (`VARIANTS` in `sim/control.py`): eleven what-ifs with one
 change each, the morning on published numbers with and without times that vary, and a shift at real scale,
-which has a workload of its own and plays 600 times faster. With the control room running the same list is
-simulated when you choose from it (the shift takes about 15 seconds).
+as planned and under the learned dispatch rule, which has a workload of its own and plays 600 times faster.
+With the control room running the same list is simulated when you choose from it (a shift takes about 15 seconds).
 What the what-ifs show:
 
 * **The main road is a single point of failure.** More than half of the trips from the quay to the yard
@@ -148,7 +148,7 @@ sentence, before anything runs.
 ## The dashboard and the reasons
 
 Under the 3D view is a drawer, **Dashboard**. Closed, it is one line: quay moves so far, ships alongside
-and at anchor, AGVs at work, trucks inside. Open, it has three views.
+and at anchor, AGVs at work, trucks inside. Open, it has three views, and a fourth beside one run.
 
 * **Charts.** Six tiles (quay moves, moves in the last 30 minutes, trucks inside, AGVs at work, the
   lowest battery, rehandles) and the ships, each with where it is in its call. Under them, four charts on the run's own
@@ -161,6 +161,15 @@ and at anchor, AGVs at work, trucks inside. Open, it has three views.
 * **Decisions.** Every reason the modules gave, the latest first, for all of them or for one module.
   Click a time to go to that moment, a name to open that thing's card.
 * **Table.** The same numbers as the charts, for reading and for a screen reader.
+* **Learning.** Only beside **The shift under the learned rule**. Two charts show the rule after each round
+  of its training, on the eight shifts kept aside for that: how long a job waits for its AGV, and how far
+  the AGVs drive, each with the planned rule and the rule written by hand as lines to measure against. Their
+  axes do not start at zero, because the whole change is a tenth of the value. A third chart is this shift
+  itself: the minutes jobs have waited for an AGV so far, under the rule before any training, after the first
+  round and as trained, with the space between the first and the last shaded. The rule at any round can be
+  run from code: `control.run({"workload": "shift", "policies": {"dispatch": "learned"}, "training_round": 0}, layout)`.
+  The weights of each round are in `sim/dispatch_stages.json`, which `tools/learned_dispatch.py report` writes
+  from the training record. Of the two earlier runs the page keeps the numbers only; the model plays the rule as trained.
 
 Click a crane, a vehicle, a container or a ship (in the model, in the list of ships, or its name in a
 reason) and its card ends with **Why**: the latest decisions about it, with the numbers they went by.
@@ -216,7 +225,7 @@ beside it. `tools/bundle_viewer.py` refuses to write a page that would still loa
 `python tools/control_room.py --vendor` downloads the folder again; `--cdn` and `--fragment` on the
 bundler keep the web addresses instead, for a host that serves those itself.
 
-**The guided tour** has 18 stops and a loop of a little over four minutes. Each stop names its module, and
+**The guided tour** has 19 stops and a loop of a little over four and a half minutes. Each stop names its module, and
 a caption stays long enough to be read. The stops are worked out from the run, so a module that changes
 changes the captions.
 

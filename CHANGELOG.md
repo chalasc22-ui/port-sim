@@ -4,6 +4,28 @@ Newest first. "Breaks" means code written against the previous version may need 
 
 ## Unreleased
 
+* **The rule shown learning (Dec 1).** The learned dispatch rule can be run as it stood after any round of
+  its training, and the 3D model shows what the training did. The plan and every run recorded before give
+  the numbers they gave.
+  * `sim/dispatch_stages.json` keeps the rule's weights after each of the eight rounds, with what the rule
+    then did on the eight development shifts. `python tools/learned_dispatch.py report` writes it from the
+    training record and `report --check` holds it. Round 0 is before any training: every weight is zero, so
+    the rule takes the job that has waited longest and the lowest-numbered AGV.
+  * `sim.control` takes `"training_round"`, 0 to 8, with `"dispatch": "learned"`. A `Scenario` carries the
+    weights as `dispatch_weights`.
+  * A sixteenth recorded run, **The shift under the learned rule**: the shift the tour already shows (seed
+    1, which training never saw) with the learned rule giving out the AGV jobs.
+  * Beside that run the dashboard has a fourth view, **Learning**. Two charts: how long a job waits for its
+    AGV, and how far the AGVs drive, after each round of training, against the planned rule and the rule
+    written by hand. A third: the minutes jobs have waited so far on this shift under the rule before
+    training, after the first round and as trained. On this shift jobs wait 5,123 minutes in all untrained,
+    4,247 after the first round and 4,269 as trained. The Table view has the same numbers.
+  * The guided tour has a nineteenth stop for it, **A rule that learned**, after **A whole shift**. The
+    three stops that followed are now 17 to 19.
+  * A run's series has `jobs_unserved`, the jobs with no AGV at their pickup yet (what the rule keeps low),
+    and its summary has `agv_wait_for_agv_min`.
+  * The one-file page is 11.7 MB; it was 8.5. The new run is a whole shift.
+
 * **The 3D view and the charts redrawn (Nov 23).** Only how things are drawn: the layout, the simulator,
   every run and every number are unchanged.
   * Light and surfaces. Colours are added up as light and shown through a camera's tone curve. The sky is a

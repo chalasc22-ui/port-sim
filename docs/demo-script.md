@@ -7,7 +7,7 @@ There are two ways to show the terminal. Use the first; keep the second ready.
 | | Start it | What it is |
 | --- | --- | --- |
 | **Live** | `python tools/control_room.py --tour` | The 3D model with the simulator behind it. Every change you make is simulated again by the Python modules. Needs the terminal window to stay open. |
-| **One file** | open `viewer3d/dames-point-3d.html` and add `#tour` to the address | The same model playing recorded runs: the plan, 13 what-ifs and a shift at real scale. Needs nothing but a browser. |
+| **One file** | open `viewer3d/dames-point-3d.html` and add `#tour` to the address | The same model playing recorded runs: the plan, 13 what-ifs and two shifts at real scale. Needs nothing but a browser. |
 
 ## The evening before (15 minutes)
 
@@ -18,9 +18,9 @@ There are two ways to show the terminal. Use the first; keep the second ready.
    ```
 
    It must end with `Ready`. A line that says `FAIL` says what to run to fix it.
-2. Start the live version, `python tools/control_room.py --tour`, and watch one loop of the tour. It takes a little over four minutes. The picture should move smoothly, by day and after dark (stop 18). If it stutters, see the last table of this page.
+2. Start the live version, `python tools/control_room.py --tour`, and watch one loop of the tour. It takes a little over four and a half minutes. The picture should move smoothly, by day and after dark (stop 19). If it stutters, see the last table of this page.
 3. Turn the Wi-Fi off and reload the page. Nothing may change: the model, its typefaces and the tour all come from this computer.
-4. Press **F** for the full screen. On stops 13, 14 and 15 the dashboard must show under the picture, with the caption beside it. It needs a window of at least 1180 by 660; in a smaller one the tour leaves stop 13 out and plays the other two without the dashboard.
+4. Press **F** for the full screen. On stops 13 to 16 the dashboard must show under the picture, with the caption beside it. It needs a window of at least 1180 by 660; in a smaller one the tour leaves stops 13 and 16 out and plays the other two without the dashboard.
 5. In System Settings, set the display to stay on while the laptop is plugged in, and turn on Do Not Disturb for the afternoon. The tour asks the browser to keep the screen awake, but a browser may refuse.
 6. Copy `viewer3d/dames-point-3d.html` to a second place: a USB stick, or a teammate's laptop. It is the whole demo in one file and opens by double-click.
 
@@ -31,11 +31,11 @@ There are two ways to show the terminal. Use the first; keep the second ready.
 3. `python tools/control_room.py --tour`. The browser opens with the tour running.
 4. Press **F**. Leave the terminal window open behind the browser: closing it stops the simulator.
 
-For the first 20 seconds or so the dots of stops 14 and 15 may be grey: the control room is simulating those two runs in the background. They are ready long before the tour reaches them.
+For the first 40 seconds or so the dots of stops 14, 15 and 16 may be grey: the control room is simulating those three runs in the background. They are ready long before the tour reaches them.
 
 ## What plays by itself
 
-The tour has 18 stops and one loop takes about 4 minutes 15 seconds. Then it starts again. Each stop names the module it is about in the corner of its caption.
+The tour has 19 stops and one loop takes about 4 minutes 40 seconds. Then it starts again. Each stop names the module it is about in the corner of its caption.
 
 | # | Module | Stop | About | Point at |
 | ---: | --- | --- | ---: | --- |
@@ -54,9 +54,10 @@ The tour has 18 stops and one loop takes about 4 minutes 15 seconds. Then it sta
 | 13 | Dashboard | The run in numbers | 16 s | The clock line moving across the charts, and the tiles above them. |
 | 14 | Control room | What if? | 18 s | The blue line falling behind the grey one: this run against the plan. |
 | 15 | Real scale | A whole shift | 19 s | Thirty AGVs at once, and the crane meters on the right. |
-| 16 | Layout | Where vehicles wait | 12 s | The columns along the quay: two thirds of all waiting is there. |
-| 17 | Layout | Plan any route | 17 s | The drawn route: 118 moves on one-way roads against 10 on two-way roads. |
-| 18 | Layout | Day and night | 12 s | The lights coming on. |
+| 16 | AGVs | A rule that learned | 23 s | The first chart: the line that falls after the first round of training, and the dotted line of the rule written by hand. |
+| 17 | Layout | Where vehicles wait | 12 s | The columns along the quay: two thirds of all waiting is there. |
+| 18 | Layout | Plan any route | 17 s | The drawn route: 118 moves on one-way roads against 10 on two-way roads. |
+| 19 | Layout | Day and night | 12 s | The lights coming on. |
 
 A caption stays up long enough to be read aloud, so the times change if a caption's words do.
 
@@ -108,7 +109,8 @@ End on the finding: past about 30 AGVs, more of them barely help. From 18 to 30 
 6. In the dashboard choose **Decisions**: every decision of the run with its reason, and a click on a name marks it in the model. **Table** shows the same numbers as the charts.
 7. Under **Control room** set **AGV jobs** to **Learned (Q-learning)**. The morning is simulated again with a rule that was learned in the simulator giving out the jobs. Click an AGV: its card says what the rule expected and which pair it passed over. This small morning ends 6 minutes later under it than as planned, because it learned on shifts with 30 AGVs: say so, and give the numbers of the 30 shifts from the questions below. Then **Back to the plan**.
 8. Under **What if** choose **A shift at real scale**. The first time it takes about 20 seconds to simulate. It plays 600 times faster.
-9. If they ask how a module decides, the terminal answers too: `python sim/run.py --why BRAVO`.
+9. Then choose **The shift under the learned rule** and, in the dashboard, **Learning**. The first two charts are the rule after each round of its training, on eight shifts kept aside: point at one for the numbers. The third is this shift under the rule before training, after the first round and as trained.
+10. If they ask how a module decides, the terminal answers too: `python sim/run.py --why BRAVO`.
 
 In the one-file version steps 2 to 5 and 7 are not there: **What if** offers the recorded runs instead, the morning under the learned rule among them.
 
@@ -118,9 +120,9 @@ So that each of us can take the stops of our own module.
 
 | Module | Stops | The decision it makes |
 | --- | --- | --- |
-| Layout | 1, 16, 17, 18 | Where everything is and which way every road runs. It answers "what is next to this cell" and "the shortest legal path". |
+| Layout | 1, 17, 18, 19 | Where everything is and which way every road runs. It answers "what is next to this cell" and "the shortest legal path". |
 | Ship arrival | 11 | Which ship comes in next: the tide, the berth, radio contact. |
-| AGVs | 4, 5, 12 | Which AGV takes a job, the road it claims, when it charges. |
+| AGVs | 4, 5, 12, 16 | Which AGV takes a job, the road it claims, when it charges. |
 | Stacking | 6, 7 | Which stack a container goes on, and what must move to reach one below. |
 | Gate | 8, 9 | Which trucks are let in, in what order, and who is turned away. |
 | Scheduler | 2, 3, 10 | The join between the modules: cranes, buffers, the order of jobs. |
@@ -142,21 +144,21 @@ So that each of us can take the stops of our own module.
 | How many trucks can the gate take? | At 6, 10, 14 and 18 an hour a truck takes 11.1, 13.4, 17.1 and 24.5 minutes. |
 | A learned dispatch rule, or the planned one? | Under the learned rule a ship is in port 5.1 minutes less and the AGVs drive 50 km less a shift. A rule one line long, written by hand, does as well. |
 
-**Why are the roads one-way?** It is a choice made in the layout: the roads are reduced to one-way loops, so the arrows on the map are the whole traffic plan. The model shows what that costs. Stop 17 is the worst case: 118 moves from a charger to a quay crane that would be 10 on two-way roads. Stop 16 shows where vehicles wait: 66 percent of all waiting is on the quay.
+**Why are the roads one-way?** It is a choice made in the layout: the roads are reduced to one-way loops, so the arrows on the map are the whole traffic plan. The model shows what that costs. Stop 18 is the worst case: 118 moves from a charger to a quay crane that would be 10 on two-way roads. Stop 17 shows where vehicles wait: 66 percent of all waiting is on the quay.
 
 **What happens when something breaks?** Show it: step 4 or 5 of the eight minutes. The run is simulated again from that moment and the cards say who is held up by whom.
 
 **How fast is it?** The morning simulates in under a second. A 14-hour shift with 30 AGVs and 2,163 containers takes about ten seconds.
 
-**Where is the machine learning?** *The team has to agree this answer before the day. The learned rule was the AGV owner's idea, so it is the owner's to give.* One policy is learned. The AGV jobs can be given out by a rule trained by Q-learning inside the simulator: it scores every pair of a waiting job and a free AGV, and its 13 weights were fitted from 120 simulated shifts, in which 30,745 choices were made by lot so that the effect of a choice could be told from the situation it was made in. On 30 shifts it never saw, against the rule the terminal runs as planned, a ship is in port 5.1 minutes less, a job waits 3 percent less for its AGV and the AGVs drive 50 km less a shift, each more than chance. Then say the other half: a rule one line long, written by hand with the same freedom to choose the job, does as well and drives another 47 km less. Dispatch has little room on this map, and a learned rule has to be measured against a simple one, not only against the rule it replaces. Every other policy is a rule written by hand (stacking by departure time, the earliest ship that may come in, appointments at the gate), and the experiment ranks those. `docs/learned-dispatch.md` has the method, the learning curve and the limits. Do not claim more than that.
+**Where is the machine learning?** *The team has to agree this answer before the day. The learned rule was the AGV owner's idea, so it is the owner's to give.* One policy is learned. The AGV jobs can be given out by a rule trained by Q-learning inside the simulator: it scores every pair of a waiting job and a free AGV, and its 13 weights were fitted from 120 simulated shifts, in which 30,745 choices were made by lot so that the effect of a choice could be told from the situation it was made in. On 30 shifts it never saw, against the rule the terminal runs as planned, a ship is in port 5.1 minutes less, a job waits 3 percent less for its AGV and the AGVs drive 50 km less a shift, each more than chance. Then say the other half: a rule one line long, written by hand with the same freedom to choose the job, does as well and drives another 47 km less. Dispatch has little room on this map, and a learned rule has to be measured against a simple one, not only against the rule it replaces. Every other policy is a rule written by hand (stacking by departure time, the earliest ship that may come in, appointments at the gate), and the experiment ranks those. `docs/learned-dispatch.md` has the method, the learning curve and the limits. Stop 16 of the tour shows the learning: the rule after each round of its training, and one shift under the rule before training and after. Do not claim more than that.
 
 ## If something goes wrong
 
 | What you see | Do |
 | --- | --- |
 | The tour is stuck on one stop | It is on hold: the button says **Go on**. Press **Space**. It also goes on by itself after three minutes. |
-| No dashboard on stops 13 to 15 | The window is too small. Press **F**. |
-| The dots of stops 14 and 15 are grey | Live only: those runs are still being simulated. Wait 20 seconds. If they stay grey, the terminal window was closed: see two rows down. |
+| No dashboard on stops 13 to 16 | The window is too small. Press **F**. |
+| The dots of stops 14 to 16 are grey | Live only: those runs are still being simulated. Wait 40 seconds. If they stay grey, the terminal window was closed: see two rows down. |
 | A change in the control room shows an error | Read the status line: it says what was wrong with the setting. **Back to the plan** clears it. |
 | Choosing **Learned (Q-learning)** shows an error about weights | The file `sim/dispatch_weights.json` is gone. Choose another rule; `python tools/preflight.py` says what to run to make it again. |
 | The status line says the simulator did not answer | The terminal window was closed. Run `python tools/control_room.py --tour` again and use the page it opens. |

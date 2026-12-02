@@ -732,16 +732,19 @@ POLICIES = {"nearest_feasible": nearest_feasible, "longest_idle": longest_idle, 
 
 class AgvFleet:
     def __init__(self, clock, layout, traffic: Traffic, log, n: int = 8, policy: str = "nearest_feasible",
-                 pool: bool | None = None, soc_start: tuple | None = None):
+                 pool: bool | None = None, soc_start: tuple | None = None, weights: tuple | None = None):
         """pool: the fleet shares the charging stations and stands by on the quay apron (see the top of this
         file); None means "if there are more AGVs than stations". soc_start: (low, high), each AGV starts
-        with a charge drawn between them instead of Energy.start."""
+        with a charge drawn between them instead of Energy.start. weights: for the learned rule, the weights
+        to score with instead of those in sim/dispatch_weights.json (the rule at a stage of its training)."""
         if policy not in POLICIES and policy not in PAIR_POLICIES:
             raise ValueError(f"unknown dispatch policy {policy!r}: choose from {sorted([*POLICIES, *PAIR_POLICIES])}")
         self.clock, self.layout, self.traffic, self.log, self.policy = clock, layout, traffic, log, policy
         self.pair_rule = PAIR_POLICIES.get(policy)             # a rule that chooses the job as well as the AGV, or None
         learned = dispatch_learned.load_weights() if policy == "learned" else None     # raises with what to run if there are none yet
-        self.weights = tuple(learned["weights"][f] for f in dispatch_learned.FEATURES) if learned else None
+        if weights is not None and (policy != "learned" or len(weights) != len(dispatch_learned.FEATURES)):
+            raise ValueError(f"weights are for the learned dispatch rule, one for each of the {len(dispatch_learned.FEATURES)} things it looks at")
+        self.weights = tuple(float(w) for w in weights) if weights is not None else tuple(learned["weights"][f] for f in dispatch_learned.FEATURES) if learned else None
         self.expects = learned.get("expects") if learned else None    # what the weights were trained to keep low, for the reason noted
         self.energy = traffic.energy
         west = sorted((c for c in layout.charging_stations()), key=lambda c: (int(c.attrs["id"][2:])))

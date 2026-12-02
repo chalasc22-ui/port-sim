@@ -89,7 +89,8 @@ class Terminal:
         self.log = EventLog(self.clock)
         p = self.p = sc.params
         self.traffic = Traffic(self.clock, layout, self.log, p.energy if sc.energy else None, p)
-        self.fleet = AgvFleet(self.clock, layout, self.traffic, self.log, n=sc.agvs, policy=sc.policies["dispatch"], soc_start=sc.soc_start)
+        self.fleet = AgvFleet(self.clock, layout, self.traffic, self.log, n=sc.agvs, policy=sc.policies["dispatch"], soc_start=sc.soc_start,
+                              weights=sc.dispatch_weights)
         self.yard = Yard(layout, sc.zones, policy=sc.policies["stacking"])
         self.yard.now = lambda: self.clock.now
         self.ships = ShipArrival(self.clock, self.log, layout, policy=sc.policies["ship"], channel_slots=sc.channel_slots,

@@ -97,7 +97,7 @@ def test_every_stop_names_its_module(stops):
 
 def test_the_tour_plays_runs_that_are_recorded(page, stops, recorded):
     wanted = re.findall(r'VARIANTS\.find\(v => v\.id === "([^"]+)"', stops)
-    assert tuple(wanted) == tool("preflight").TOUR_RUNS == ("agv-fleet-6", "shift")
+    assert tuple(wanted) == tool("preflight").TOUR_RUNS == ("agv-fleet-6", "shift", "shift-learned")
     known = {v["id"] for v in control.VARIANTS}
     for name in wanted:
         assert name in known and not recorded[name]["problems"], name
@@ -155,9 +155,10 @@ def test_the_preflight_passes_on_the_repo_as_it_is(preflight, capsys):
     assert preflight.main([]) == 0
     out = capsys.readouterr().out
     assert "FAIL" not in out and "Ready: " in out
-    for part in ("Python 3.", "packages: pydantic", "its compiled file is current", "typeface files are in viewer3d/vendor/", "the tour's two among them",
+    for part in ("Python 3.", "packages: pydantic", "its compiled file is current", "typeface files are in viewer3d/vendor/", "the tour's three among them",
                  "current, and it loads nothing from the web", "simulator: the plan in", "115.1 minutes of terminal time, every check holds, the same numbers as recorded",
-                 "what-if agv-fleet-6", "learned dispatch rule: 13 weights, trained 2026-11-21, and its write-up (docs/learned-dispatch.md) is current",
+                 "what-if agv-fleet-6", "learned dispatch rule: 13 weights, trained 2026-11-21, and its write-up (docs/learned-dispatch.md) and its training stages are current",
+                 "simulator: the two shifts at real scale were not run (--full runs them",
                  "control room: up in", "224.1 minutes with 6 AGVs", "refuses nonsense in words; its page needs no internet"):
         assert part in out, part
     assert "python tools/control_room.py --tour" in out and "docs/demo-script.md" in out and "#tour" in out
@@ -211,7 +212,7 @@ def test_recorded_runs_that_are_missing_or_faulty_are_reported(preflight, tmp_pa
     report = preflight.Report(out=lambda line: None)
     preflight.check_recorded(report, {})
     status, text, _ = report.lines[0]
-    assert status == "FAIL" and "agv-fleet-6 recorded with failed checks" in text and "the tour's shift not recorded" in text
+    assert status == "FAIL" and "agv-fleet-6 recorded with failed checks" in text and "the tour's shift and shift-learned not recorded" in text
 
 
 def test_the_preflight_stops_at_a_python_that_is_too_old_and_reports_a_check_that_cannot_run(preflight, monkeypatch):
@@ -251,7 +252,7 @@ def test_the_control_room_can_open_with_the_tour_running(monkeypatch, capsys):
 
 def test_the_demo_script_lists_the_tours_stops_with_their_modules(script, stops):
     rows = re.findall(r"^\| (\d+) \| ([^|]+) \| ([^|]+) \| \d+ s \|", script, flags=re.M)
-    assert [int(n) for n, _, _ in rows] == list(range(1, 19))
+    assert [int(n) for n, _, _ in rows] == list(range(1, 20))
     for _, module, title in rows:
         assert module.strip() in MODULES, module
         assert f'"{title.strip()}"' in stops, title            # the stop's title, as the page has it
@@ -272,7 +273,7 @@ def test_the_demo_script_quotes_the_recorded_numbers(script, plan, recorded, exp
     assert f"needs {run['summary']['rehandles']} rehandles this morning" in script
     storage = [b for b in dames.blocks.values() if not b.crane.startswith("XC")]                         # the exchange's two stacks are not yard blocks
     assert f"six quay cranes, {len(storage)} yard blocks, a truck gate, on a grid of {dames.cell_size_m:g} m cells" in script and len(dames.quay_cranes) == 6
-    assert f"the plan, {len(recorded) - 1} what-ifs and a shift at real scale" in script
+    assert f"the plan, {len(recorded) - 2} what-ifs and two shifts at real scale" in script and {"shift", "shift-learned"} <= set(recorded)
     # the experiment
     assert experiment["reps"] == 30 and "Each setting was run 30 times" in script
     rehandles = means(experiment, "stacking", "rehandles")
