@@ -322,7 +322,7 @@ def test_a_what_if_can_ask_for_a_shift_at_real_scale(dames):
             control.scenario_for(bad)
     options = control.options(dames)
     assert options["numbers"] == ["reference", "calibrated"] and options["shift"] == {"agvs": [12, 40], "trucks_per_hour": [4, 20]}
-    assert len({v["id"] for v in control.VARIANTS}) == len(control.VARIANTS) == 15
+    assert len({v["id"] for v in control.VARIANTS}) == len(control.VARIANTS) == 16
 
 
 def test_the_documents_written_from_the_code_are_up_to_date():

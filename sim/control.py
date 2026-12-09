@@ -24,11 +24,15 @@ Settings change the demo morning (sim.scenario.demo). All of them are optional; 
     "numbers"              "reference" (PortSim's, every time fixed) or "calibrated" (published numbers, docs/data-sheet.md:
                            the morning's tide then has NOAA's range; its ten-minute passage stays)
     "seed"                 with calibrated numbers: crane and gate times vary around their means, from this seed
+    "training_round"       with "dispatch": "learned": the rule as it stood after this round of its training, 0 to 8
+                           (0: before any training, when every score is zero). Left out: the rule as trained.
+                           The weights of each round are in sim/dispatch_stages.json.
 
 Another workload instead of the morning:
 
     "workload"             "shift": a shift at real scale (sim.scenario.shift), always on the calibrated numbers. It takes
-                           "seed" (which shift), "agvs" (12 to 40), "trucks_per_hour" (4 to 20), "policies" and "events".
+                           "seed" (which shift), "agvs" (12 to 40), "trucks_per_hour" (4 to 20), "policies", "events"
+                           and "training_round".
 
 A setting that makes no sense (an AGV that does not exist, a negative time) raises ValueError with a
 sentence a person can read, before anything runs.
@@ -38,6 +42,7 @@ from __future__ import annotations
 
 import copy
 
+from sim import dispatch_learned
 from sim import params as numbers
 from sim import scenario as scenarios
 from sim.kernel import Truck
@@ -54,8 +59,9 @@ POLICY_NAMES = {            # how the 3D model names each policy
     "nearest_job": "Nearest job first", "learned": "Learned (Q-learning)",
     "fifo": "First in, first out", "appointment": "Appointments first",
 }
-KEYS = {"policies", "agvs", "tide_high_water_min", "vessels", "trucks", "walk_ins", "events", "numbers", "seed", "workload", "trucks_per_hour"}
-SHIFT_KEYS = {"workload", "seed", "agvs", "trucks_per_hour", "policies", "events"}
+KEYS = {"policies", "agvs", "tide_high_water_min", "vessels", "trucks", "walk_ins", "events", "numbers", "seed", "workload", "trucks_per_hour",
+        "training_round"}
+SHIFT_KEYS = {"workload", "seed", "agvs", "trucks_per_hour", "policies", "events", "training_round"}
 SHIFT_AGVS, SHIFT_TRUCKS, SHIFT_LAST_MIN = (12, 40), (4, 20), 900.0
 
 # The recorded what-if runs the shared 3D page offers: one question per module, each one change from the plan.
@@ -105,6 +111,10 @@ VARIANTS = [
      "about": "Four ships with 716 moves, 80 trucks, 30 AGVs sharing the 12 charging stations, and 2,163 containers on the terminal, on the published numbers. "
               "It lasts 14 hours of terminal time, so it plays 600 times faster.",
      "settings": {"workload": "shift", "seed": 1}},
+    {"id": "shift-learned", "module": "Real scale", "title": "The shift under the learned rule",
+     "about": "The same shift with the AGV jobs given out by the rule that was learned by Q-learning (docs/learned-dispatch.md). This is the scale it learned at, on a shift it never saw. "
+              "Open the dashboard and choose Learning: the rule after each round of its training, and this shift under the rule before training and after.",
+     "settings": {"workload": "shift", "seed": 1, "policies": {"dispatch": "learned"}}},
 ]
 
 
@@ -132,7 +142,7 @@ def scenario_for(settings: dict | None = None) -> scenarios.Scenario:
     if workload not in ("morning", "shift"):
         raise ValueError(f"the workload is 'morning' or 'shift', not {workload!r}")
     if workload == "shift":
-        return _shift(s, policies, 1 if seed is None else seed)
+        return _trained(_shift(s, policies, 1 if seed is None else seed), s)
     if "trucks_per_hour" in s:
         raise ValueError("trucks_per_hour is a setting of the shift; the morning's trucks are set one by one")
     sc = scenarios.demo().using(**policies)
@@ -205,7 +215,16 @@ def scenario_for(settings: dict | None = None) -> scenarios.Scenario:
         if isinstance(e.get("t"), (int, float)) and e["t"] > LAST_MIN * MIN:
             raise ValueError(f"{e.get('kind')}: nothing may be set later than {LAST_MIN:g} minutes into the morning")
     sc = sc.using(events=copy.deepcopy(sorted(events, key=lambda e: (e.get("t", 0), e.get("kind", "")))))
-    return sc
+    return _trained(sc, s)
+
+
+def _trained(sc: scenarios.Scenario, s: dict) -> scenarios.Scenario:
+    """The learned dispatch rule as it stood after a round of its training, when the settings name one."""
+    if "training_round" not in s:
+        return sc
+    if sc.policies["dispatch"] != "learned":
+        raise ValueError('training_round is a setting of the learned dispatch rule: it needs "policies": {"dispatch": "learned"}')
+    return sc.using(dispatch_weights=dispatch_learned.weights_after(s["training_round"]))
 
 
 def _whole(n, what: str, unit: str, limits: tuple) -> int:

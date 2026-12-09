@@ -452,6 +452,7 @@ def test_train_test_and_report_run_end_to_end_on_small_workloads(learner, dames,
     monkeypatch.setattr(learner.multiprocessing, "Pool", Serial)
     monkeypatch.setattr(dispatch_learned, "WEIGHTS", tmp_path / "weights.json")
     monkeypatch.setattr(dispatch_learned, "_weights", None)
+    kept = dispatch_learned.STAGES.read_bytes()                            # the repo's own stages of training: this test must leave them alone
     said = []
     rule = learner.train("jobs", 1, 2, dispatch_learned.WEIGHTS, learner.TRAINING, say=said.append)
     assert rule == json.loads(dispatch_learned.WEIGHTS.read_text()) and rule["training"]["shifts"] == 6 and rule["training"]["seeds"] == [1001, 1006]
@@ -462,6 +463,14 @@ def test_train_test_and_report_run_end_to_end_on_small_workloads(learner, dames,
     assert result["runs"] == 10 == result["finished"] and result["problems"] == 0 and result["weights"] == rule["weights"]
     assert result["published"] == {"compared": 0, "the_same": 0} and result["plan"]["nearest_feasible"]["end_min"] == 115.1
     assert learner.report(False, say=said.append) == 0 and learner.report(True, say=said.append) == 0
+    # the rule after each round is written beside the weights it led to, so a training elsewhere never touches the repo's
+    assert dispatch_learned.stages_path() == tmp_path / "dispatch_stages.json" and dispatch_learned.STAGES.read_bytes() == kept
+    made = dispatch_learned.load_stages()
+    assert [st["round"] for st in made["stages"]] == [0, 1, 2] and made["stages"][0]["weights"] == [0.0] * len(dispatch_learned.FEATURES)
+    assert made["stages"][-1]["weights"] == [rule["weights"][f] for f in dispatch_learned.FEATURES] and made["development"] == {"seeds": [5001, 5002], "shifts": 2}
+    assert dispatch_learned.weights_after(2) == tuple(rule["weights"][f] for f in dispatch_learned.FEATURES)
+    with pytest.raises(ValueError, match="whole number from 0 to 2"):
+        dispatch_learned.weights_after(3)
     text = learner.REPORT.read_text(encoding="utf-8")
     assert text.startswith("# A dispatch rule learned in the simulator") and "were not there to compare the older rules with" in text and "**Another cost.**" not in text
     learner.REPORT.write_text(text + "changed by hand\n", encoding="utf-8")
@@ -475,7 +484,7 @@ def test_the_preflight_checks_the_learned_rule(monkeypatch, tmp_path):
     preflight = tool("preflight")
     report = preflight.Report(out=lambda line: None)
     preflight.check_learned(report, {})
-    assert report.lines == [("ok", "learned dispatch rule: 13 weights, trained 2026-11-21, and its write-up (docs/learned-dispatch.md) is current", None)]
+    assert report.lines == [("ok", "learned dispatch rule: 13 weights, trained 2026-11-21, and its write-up (docs/learned-dispatch.md) and its training stages are current", None)]
     assert ("the learned dispatch rule", preflight.check_learned) in preflight.CHECKS
     # no weights: the control room offers the rule, so that is a failure, with what to run
     monkeypatch.setattr(dispatch_learned, "WEIGHTS", tmp_path / "dispatch_weights.json")

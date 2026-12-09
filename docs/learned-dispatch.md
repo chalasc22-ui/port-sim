@@ -272,8 +272,10 @@ Shift by shift, the second against the first: Worse, and more than chance: the A
 ```
 python tools/learned_dispatch.py train     # 120 training shifts and the development runs: 33 min with 1 at a time where this was made
 python tools/learned_dispatch.py test      # 423 runs: 29 min with 2 at a time
-python tools/learned_dispatch.py report    # this page and its two figures
+python tools/learned_dispatch.py report    # this page, its two figures, and sim/dispatch_stages.json (the rule after each round)
 python sim/run.py --dispatch learned       # the plan's morning under the learned rule
 ```
 
 Training and the test are the same from run to run: training twice gives the same weights to the last digit. In the control room (`python tools/control_room.py`) the rule is "Learned (Q-learning)" under AGV jobs; click an AGV to read why it was sent where it was.
+
+The 3D model also shows the learning. Under What if choose "The shift under the learned rule" and open the dashboard's Learning view: it draws the rule after each round of its training on the development shifts, and that one shift under the rule before any training, after the first round and as trained. The tour stops there too. The rule as it stood after any round can be run from code: `sim.control` takes `"training_round"`, and `sim/dispatch_stages.json` has the weights of every round.

@@ -13,7 +13,7 @@ Python 3.11+. Depends on `pydantic`, `networkx` and `matplotlib` (plus `pytest` 
 python -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
-pytest                             # 441 tests, about two minutes
+pytest                             # 453 tests, about three minutes
 python examples/demo.py            # prints a tour and writes layout.png
 ```
 
@@ -230,6 +230,8 @@ plays the integrated run (`viewer3d/terminal-replay.json`, from `tools/build_vie
 cranes, AGVs with their battery, trucks and every container, with a timeline and a guided tour. A
 dashboard under the view follows the run (tiles, four charts, the modules' decisions, a table), and the
 card of anything you click ends with why it was sent, stacked, held or let in (`docs/integration.md`).
+Beside the shift under the learned dispatch rule the dashboard has a fourth view, Learning: what the rule
+did after each round of its training, and that shift under the rule before training and after.
 Drag to orbit, scroll to zoom, click a cell to read it, and use the panel to fly to a crane or depot,
 change the example yard fill, or toggle layers. `window.portViewer.cellCenter(x, y)` gives a cell's 3D
 centre for anything drawn on top.
@@ -329,14 +331,15 @@ tools/          build_dames_point.py (writes the Dames Point files), charger_sit
                 (the 3D viewer)
 sim/            the integrated terminal: run.py, terminal.py (the scheduler), ship_arrival.py, agv.py, stacking.py,
                 gate.py, kernel.py, scenario.py, metrics.py, params.py (every number, with its source), control.py,
-                dispatch_learned.py and dispatch_weights.json (the dispatch rule that was learned, and its weights);
+                dispatch_learned.py, dispatch_weights.json and dispatch_stages.json (the dispatch rule that was learned,
+                its weights, and its weights after each round of its training);
                 run_demo.py and modules.py are the earlier walkthrough
-tests/          441 tests: every rule, the API, bad input, rendering, a 100 x 40 layout, Dames Point, schema 1.1 and 1.2,
+tests/          453 tests: every rule, the API, bad input, rendering, a 100 x 40 layout, Dames Point, schema 1.1 and 1.2,
                 the exports, the stress test, each module of the integrated terminal, whole runs, disruptions and
                 what-if runs, the numbers and their sources, a shift at real scale, the dashboard's series, the reasons
                 the modules give, the control room server, the guided tour, the preflight, the numbers the demo script
-                quotes, the dispatch rule that was learned (its training, its test and its write-up), and the
-                viewer's files
+                quotes, the dispatch rule that was learned (its training, its test and its write-up), the rule at
+                each stage of its training and the view that shows it, and the viewer's files
 examples/       demo.py; agv_stub.py, one vehicle driving full jobs with neighbors() alone
 docs/           layout-spec.md (the spec this was built from), quickstart.md, integration.md (the integrated
                 terminal and how to replace a module), demo-script.md (the script for the symposium table), data-sheet.md, experiments.md and validation.md (written

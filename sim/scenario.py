@@ -75,6 +75,8 @@ class Scenario:
     soc_start: tuple | None = None                       # (low, high): each AGV starts with a charge drawn between them
     balance: bool = False                                # the scheduler names the least busy yard crane for each container
     spread_stock: int | None = None                      # a seed: the starting stock is spread over the bays at random
+    dispatch_weights: tuple | None = None                # the learned dispatch rule's weights for this run, when not those of sim/dispatch_weights.json:
+    #                                                      the rule at a stage of its training (sim/control.py, "training_round")
 
     def using(self, **changes) -> "Scenario":
         """A copy with other policies or settings: sc.using(stacking="shortest_stack", agvs=6)."""

@@ -97,13 +97,20 @@ class ControlRoom:
             return json.loads(recorded.read_text(encoding="utf-8"))["waiting"]
         return self.replays.waiting(self.layout)
 
+    def _learning(self) -> dict:
+        """What the dashboard's Learning view draws. The same shift under the rule as it stood earlier in its training
+        is read from the recorded runs if they are there: two more shifts would take half a minute to simulate."""
+        recorded = VIEWER / "terminal-variants.json"
+        kept = json.loads(recorded.read_text(encoding="utf-8")).get("learning") if recorded.exists() else None
+        return {**self.replays.learning_curve(), "earlier": (kept or {}).get("earlier", [])}
+
     def _page(self) -> str:
         page = (VIEWER / "index.html").read_text(encoding="utf-8")
         data = {
             "layout": json.loads((ROOT / "layouts" / "dames-point.compiled.json").read_text(encoding="utf-8")),
             "routes": json.loads((VIEWER / "demo-routes.json").read_text(encoding="utf-8")),
             "sim": {"layout": self.layout.name, "replay": self.simulate({})["replay"], "waiting": self._waiting()},
-            "variants": {"variants": [{**v, "replay": None} for v in control.VARIANTS]},      # simulated when one is chosen
+            "variants": {"variants": [{**v, "replay": None} for v in control.VARIANTS], "learning": self._learning()},      # simulated when one is chosen
             "control": {"api": "/api", "options": control.options(self.layout)},
         }
         blob = json.dumps(data, separators=(",", ":")).replace("</", "<\\/")
